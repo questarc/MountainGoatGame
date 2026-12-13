@@ -1,0 +1,640 @@
+Here is a complete, single-file index.html for Neon Mountain Goat, ready to deploy directly to GitHub Pages.
+To make the catching mechanic genuinely engaging and arcade-worthy, I added Trampoline Bounce & Pen Delivery (inspired by classic Game & Watch Fire): goats leap from staggered cliff ledges at varying arcs, and you bounce them off your trampoline twice across the valley into a safe mountain pen—while dodging falling boulders, snagging golden edelweiss flowers for bonus points, and building up fever combos.
+
+Complete Game Code (index.html)
+
+html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Neon Mountain Goat</title>
+  <style>
+    :root {
+      --bg: #070913;
+      --cyan: #00f5d4;
+      --pink: #ff2a85;
+      --gold: #fee440;
+      --purple: #9b5de5;
+      --text: #e0fbfc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: min(96vw, 800px);
+      aspect-ratio: 16 / 10;
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 25px rgba(0, 245, 212, 0.3);
+      border-radius: 8px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #070913 0%, #11162b 70%, #1a1025 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud {
+      position: absolute;
+      top: 12px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      font-weight: bold;
+      font-size: clamp(0.9rem, 2vw, 1.2rem);
+      text-shadow: 0 0 8px rgba(0, 245, 212, 0.6);
+    }
+
+    .hud span { color: var(--cyan); }
+    .hud .combo { color: var(--gold); }
+    .hud .lives { color: var(--pink); }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 9, 19, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      backdrop-filter: blur(4px);
+    }
+
+    #overlay h1 {
+      font-size: clamp(1.8rem, 4.5vw, 3rem);
+      color: var(--cyan);
+      text-shadow: 0 0 15px var(--cyan), 0 0 30px var(--purple);
+      letter-spacing: 3px;
+      margin-bottom: 10px;
+    }
+
+    #overlay p {
+      max-width: 480px;
+      line-height: 1.5;
+      margin-bottom: 20px;
+      font-size: clamp(0.85rem, 1.8vw, 1rem);
+      color: #b8c0ff;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      border-radius: 20px;
+      font-size: 0.85rem;
+      margin-bottom: 18px;
+    }
+
+    button {
+      background: transparent;
+      color: var(--cyan);
+      border: 2px solid var(--cyan);
+      padding: 12px 32px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      letter-spacing: 1.5px;
+      border-radius: 6px;
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(0, 245, 212, 0.3);
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background: var(--cyan);
+      color: var(--bg);
+      box-shadow: 0 0 25px var(--cyan);
+      transform: scale(1.05);
+    }
+
+    .controls-hint {
+      margin-top: 14px;
+      font-size: 0.8rem;
+      opacity: 0.75;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+    <div class="hud">
+      <div>SCORE: <span id="score">0</span></div>
+      <div>COMBO: <span class="combo" id="combo">x1</span></div>
+      <div>BEST: <span id="best">0</span></div>
+      <div>LIVES: <span class="lives" id="lives">❤❤❤</span></div>
+    </div>
+
+    <div id="overlay">
+      <h1>NEON MOUNTAIN GOAT</h1>
+      <div class="badge" id="final-stats">HIGH SCORE: 0</div>
+      <p>
+        Daring goats are leaping off the Neon Peaks! Move the Goat Keeper's trampoline to bounce them across the canyon into the safe pen on the right.<br><br>
+        <strong>2 Bounces = Safe Rescue!</strong> Snag Golden Flowers for mega points and dodge falling boulders!
+      </p>
+      <button id="start-btn" onclick="startGame()">PLAY GAME</button>
+      <div class="controls-hint">Controls: Arrow Keys / A & D / Mouse / Touch Drag</div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const scoreEl = document.getElementById('score');
+    const comboEl = document.getElementById('combo');
+    const bestEl = document.getElementById('best');
+    const livesEl = document.getElementById('lives');
+    const finalStatsEl = document.getElementById('final-stats');
+
+    // Game State
+    let score = 0;
+    let combo = 1;
+    let highScore = Number(localStorage.getItem('neonGoatBest')) || 0;
+    let lives = 3;
+    let isPlaying = false;
+    let frameCount = 0;
+    let screenShake = 0;
+
+    bestEl.textContent = highScore;
+    finalStatsEl.textContent = `HIGH SCORE: ${highScore}`;
+
+    // Web Audio Synthesizer
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === 'bounce') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(580, now + 0.14);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else if (type === 'rescue') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(659.25, now + 0.08);
+        osc.frequency.setValueAtTime(783.99, now + 0.16);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      } else if (type === 'flower') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(1320, now + 0.18);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } else if (type === 'miss') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.35);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      }
+    }
+
+    // Player (Goat Keeper + Trampoline)
+    const keeper = {
+      x: 340,
+      y: 445,
+      w: 110,
+      h: 14,
+      speed: 8.5,
+      bounceAnim: 0
+    };
+
+    // Cliff ledges on the left
+    const ledges = [
+      { x: 0, y: 120, w: 95 },
+      { x: 0, y: 210, w: 80 },
+      { x: 0, y: 300, w: 65 }
+    ];
+
+    // Safe Pen on the right
+    const pen = { x: 690, y: 415, w: 110, h: 65 };
+
+    // Active Entities
+    let goats = [];
+    let hazards = [];
+    let flowers = [];
+    let particles = [];
+    let floatingTexts = [];
+
+    // Input Handling
+    const keys = {};
+    window.addEventListener('keydown', e => keys[e.key] = true);
+    window.addEventListener('keyup', e => keys[e.key] = false);
+
+    function moveKeeperToClientX(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const targetX = (clientX - rect.left) * scaleX - keeper.w / 2;
+      keeper.x = Math.max(100, Math.min(pen.x - keeper.w - 10, targetX));
+    }
+
+    canvas.addEventListener('mousemove', e => {
+      if (isPlaying) moveKeeperToClientX(e.clientX);
+    });
+
+    canvas.addEventListener('touchmove', e => {
+      if (isPlaying && e.touches.length > 0) {
+        e.preventDefault();
+        moveKeeperToClientX(e.touches[0].clientX);
+      }
+    }, { passive: false });
+
+    function spawnParticles(x, y, color, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 4;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          color
+        });
+      }
+    }
+
+    function addFloatingText(x, y, text, color) {
+      floatingTexts.push({ x, y, text, color, life: 1 });
+    }
+
+    function spawnGoat() {
+      const ledge = ledges[Math.floor(Math.random() * ledges.length)];
+      const isGolden = Math.random() < 0.15;
+      goats.push({
+        x: ledge.x + ledge.w - 10,
+        y: ledge.y - 16,
+        vx: 2.1 + Math.random() * 0.65,
+        vy: -2.2 - Math.random() * 1.2,
+        radius: 15,
+        bounces: 0,
+        rotation: 0,
+        isGolden
+      });
+    }
+
+    function spawnHazard() {
+      hazards.push({
+        x: 150 + Math.random() * 480,
+        y: -20,
+        vy: 2.5 + Math.random() * 2,
+        radius: 13,
+        rot: 0
+      });
+    }
+
+    function spawnFlower() {
+      flowers.push({
+        x: 220 + Math.random() * 380,
+        y: 160 + Math.random() * 150,
+        pulse: 0
+      });
+    }
+
+    function startGame() {
+      score = 0;
+      combo = 1;
+      lives = 3;
+      goats = [];
+      hazards = [];
+      flowers = [];
+      particles = [];
+      floatingTexts = [];
+      frameCount = 0;
+      isPlaying = true;
+      updateHUD();
+      overlay.style.display = 'none';
+      spawnGoat();
+      requestAnimationFrame(loop);
+    }
+
+    function updateHUD() {
+      scoreEl.textContent = score;
+      comboEl.textContent = `x${combo}`;
+      livesEl.textContent = '❤'.repeat(Math.max(0, lives));
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('neonGoatBest', highScore);
+        bestEl.textContent = highScore;
+      }
+    }
+
+    function endGame() {
+Use code with caution.
+isPlaying = false;
+finalStatsEl.textContent = FINAL SCORE: ${score}  |  BEST: ${highScore};
+document.getElementById('start-btn').textContent = 'PLAY AGAIN';
+overlay.style.display = 'flex';
+}
+function update() {
+frameCount++;
+// Move Keeper via keyboard
+if (keys['ArrowLeft'] || keys['a'] || keys['A']) keeper.x -= keeper.speed;
+if (keys['ArrowRight'] || keys['d'] || keys['D']) keeper.x += keeper.speed;
+keeper.x = Math.max(100, Math.min(pen.x - keeper.w - 10, keeper.x));
+if (keeper.bounceAnim > 0) keeper.bounceAnim -= 0.12;
+if (screenShake > 0) screenShake -= 0.5;
+// Dynamic Difficulty Spawning
+const spawnRate = Math.max(85, 190 - Math.floor(score / 80));
+if (frameCount % spawnRate === 0) spawnGoat();
+if (frameCount % 260 === 0 && score > 100) spawnHazard();
+if (frameCount % 420 === 0 && flowers.length < 2) spawnFlower();
+const gravity = 0.115;
+// Update Goats
+for (let i = goats.length - 1; i >= 0; i--) {
+const g = goats[i];
+g.vy += gravity;
+g.x += g.vx;
+g.y += g.vy;
+g.rotation += g.vx * 0.03;
+// Check Trampoline Catch
+if (
+g.vy > 0 &&
+g.y + g.radius >= keeper.y &&
+g.y - g.radius <= keeper.y + keeper.h + 10 &&
+g.x >= keeper.x - 10 &&
+g.x <= keeper.x + keeper.w + 10
+) {
+g.bounces++;
+g.y = keeper.y - g.radius;
+// Aim arc toward the pen on the right
+const distToPen = pen.x + 40 - g.x;
+g.vy = -7.8 - Math.random() * 0.6;
+g.vx = Math.max(2.3, distToPen / 135);
+keeper.bounceAnim = 1;
+const pts = (g.isGolden ? 50 : 20) * combo;
+score += pts;
+playSound('bounce');
+spawnParticles(g.x, keeper.y, g.isGolden ? '#fee440' : '#00f5d4', 12);
+addFloatingText(g.x, keeper.y - 20, +${pts}, '#00f5d4');
+updateHUD();
+}
+// Check Flower Collection
+for (let f = flowers.length - 1; f >= 0; f--) {
+const fl = flowers[f];
+if (Math.hypot(g.x - fl.x, g.y - fl.y) < 30) {
+const bonus = 100 * combo;
+score += bonus;
+playSound('flower');
+spawnParticles(fl.x, fl.y, '#fee440', 18);
+addFloatingText(fl.x, fl.y - 15, BONUS +${bonus}!, '#fee440');
+flowers.splice(f, 1);
+updateHUD();
+}
+}
+// Check Safe Pen Landing
+if (g.x >= pen.x && g.y >= pen.y - 10) {
+const rescuePts = (g.isGolden ? 200 : 100) * combo;
+score += rescuePts;
+combo = Math.min(8, combo + 1);
+playSound('rescue');
+spawnParticles(g.x, pen.y, '#fee440', 22);
+addFloatingText(pen.x + 30, pen.y - 25, SAFE! +${rescuePts}, '#fee440');
+goats.splice(i, 1);
+updateHUD();
+continue;
+}
+// Check Canyon Fall (Miss)
+if (g.y > canvas.height + 20) {
+lives--;
+combo = 1;
+screenShake = 10;
+playSound('miss');
+spawnParticles(g.x, canvas.height - 10, '#ff2a85', 25);
+addFloatingText(g.x, canvas.height - 40, 'MISSED!', '#ff2a85');
+goats.splice(i, 1);
+updateHUD();
+if (lives <= 0) {
+endGame();
+return;
+}
+}
+}
+// Update Falling Boulders
+for (let i = hazards.length - 1; i >= 0; i--) {
+const h = hazards[i];
+h.y += h.vy;
+h.rot += 0.05;
+// Hit Keeper's Trampoline
+if (
+h.y + h.radius >= keeper.y &&
+h.y - h.radius <= keeper.y + keeper.h &&
+h.x >= keeper.x &&
+h.x <= keeper.x + keeper.w
+) {
+lives--;
+combo = 1;
+screenShake = 12;
+playSound('miss');
+spawnParticles(h.x, keeper.y, '#ff2a85', 22);
+addFloatingText(h.x, keeper.y - 20, 'BOULDER HIT!', '#ff2a85');
+hazards.splice(i, 1);
+updateHUD();
+if (lives <= 0) {
+endGame();
+return;
+}
+continue;
+}
+if (h.y > canvas.height + 20) hazards.splice(i, 1);
+}
+// Update Particles & Floating Text
+particles.forEach(p => {
+p.x += p.vx;
+p.y += p.vy;
+p.life -= 0.03;
+});
+particles = particles.filter(p => p.life > 0);
+floatingTexts.forEach(t => {
+t.y -= 0.8;
+t.life -= 0.022;
+});
+floatingTexts = floatingTexts.filter(t => t.life > 0);
+}
+function draw() {
+ctx.save();
+if (screenShake > 0) {
+ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+}
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+// Background Neon Mountain Silhouettes
+ctx.strokeStyle = 'rgba(155, 93, 229, 0.25)';
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.moveTo(0, 480);
+ctx.lineTo(180, 180);
+ctx.lineTo(350, 420);
+ctx.lineTo(540, 140);
+ctx.lineTo(800, 480);
+ctx.stroke();
+// Canyon Floor Hazard Glow
+const grad = ctx.createLinearGradient(0, 470, 0, 500);
+grad.addColorStop(0, 'rgba(255, 42, 133, 0)');
+grad.addColorStop(1, 'rgba(255, 42, 133, 0.45)');
+ctx.fillStyle = grad;
+ctx.fillRect(0, 470, canvas.width, 30);
+// Left Cliff & Ledges
+ctx.fillStyle = '#141b33';
+ctx.strokeStyle = '#00f5d4';
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.moveTo(0, 80);
+ctx.lineTo(105, 80);
+ctx.lineTo(75, 480);
+ctx.lineTo(0, 480);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ledges.forEach(l => {
+ctx.shadowBlur = 10;
+ctx.shadowColor = '#00f5d4';
+ctx.fillStyle = '#00f5d4';
+ctx.fillRect(l.x, l.y, l.w, 6);
+ctx.shadowBlur = 0;
+});
+// Right Safe Pen
+ctx.fillStyle = 'rgba(254, 228, 64, 0.12)';
+ctx.strokeStyle = '#fee440';
+ctx.lineWidth = 2;
+ctx.fillRect(pen.x, pen.y, pen.w, pen.h);
+ctx.strokeRect(pen.x, pen.y, pen.w, pen.h);
+ctx.fillStyle = '#fee440';
+ctx.font = 'bold 13px sans-serif';
+ctx.fillText('SAFE PEN', pen.x + 22, pen.y + 38);
+// Draw Golden Flowers
+flowers.forEach(fl => {
+fl.pulse += 0.08;
+const r = 10 + Math.sin(fl.pulse) * 2;
+ctx.shadowBlur = 15;
+ctx.shadowColor = '#fee440';
+ctx.fillStyle = '#fee440';
+ctx.beginPath();
+ctx.arc(fl.x, fl.y, r, 0, Math.PI * 2);
+ctx.fill();
+ctx.shadowBlur = 0;
+});
+// Draw Goat Keeper + Trampoline
+const dip = Math.sin(keeper.bounceAnim * Math.PI) * 8;
+// Keeper body
+ctx.fillStyle = '#9b5de5';
+ctx.fillRect(keeper.x + 8, keeper.y + 8, 14, 28);
+ctx.fillRect(keeper.x + keeper.w - 22, keeper.y + 8, 14, 28);
+// Neon Trampoline Net
+ctx.shadowBlur = 15;
+ctx.shadowColor = '#00f5d4';
+ctx.strokeStyle = '#00f5d4';
+ctx.lineWidth = 5;
+ctx.beginPath();
+ctx.moveTo(keeper.x, keeper.y);
+ctx.quadraticCurveTo(keeper.x + keeper.w / 2, keeper.y + dip, keeper.x + keeper.w, keeper.y);
+ctx.stroke();
+ctx.shadowBlur = 0;
+// Draw Goats
+goats.forEach(g => {
+ctx.save();
+ctx.translate(g.x, g.y);
+ctx.rotate(g.rotation);
+const color = g.isGolden ? '#fee440' : '#ffffff';
+ctx.shadowBlur = 12;
+ctx.shadowColor = g.isGolden ? '#fee440' : '#00f5d4';
+// Goat Body
+ctx.fillStyle = color;
+ctx.fillRect(-12, -8, 24, 14);
+// Legs
+ctx.fillRect(-10, 6, 4, 8);
+ctx.fillRect(6, 6, 4, 8);
+// Head & Horns
+ctx.fillRect(8, -15, 10, 10);
+ctx.strokeStyle = '#ff2a85';
+ctx.lineWidth = 2.5;
+ctx.beginPath();
+ctx.moveTo(10, -15);
+ctx.lineTo(4, -22);
+ctx.stroke();
+ctx.restore();
+});
+// Draw Falling Boulders
+hazards.forEach(h => {
+ctx.save();
+ctx.translate(h.x, h.y);
+ctx.rotate(h.rot);
+ctx.shadowBlur = 12;
+ctx.shadowColor = '#ff2a85';
+ctx.strokeStyle = '#ff2a85';
+ctx.fillStyle = '#2b0918';
+ctx.lineWidth = 2.5;
+ctx.beginPath();
+for (let a = 0; a < 6; a++) {
+const ang = (a / 6) * Math.PI * 2;
+const rad = h.radius * (a % 2 === 0 ? 1 : 0.8);
+if (a === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+}
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.restore();
+});
+// Draw Particles
+particles.forEach(p => {
+ctx.globalAlpha = p.life;
+ctx.fillStyle = p.color;
+ctx.fillRect(p.x, p.y, 4, 4);
+});
+ctx.globalAlpha = 1;
+// Draw Floating Score Popups
+floatingTexts.forEach(t => {
+ctx.globalAlpha = t.life;
+ctx.fillStyle = t.color;
+ctx.font = 'bold 16px sans-serif';
+ctx.fillText(t.text, t.x - 20, t.y);
+});
+ctx.globalAlpha = 1;
+ctx.restore();
+}
+function loop() {
+if (!isPlaying) return;
+update();
+draw();
+requestAnimationFrame(loop);
+}
+// Initial background render
+draw();
+
